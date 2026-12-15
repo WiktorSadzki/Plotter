@@ -1,0 +1,257 @@
+
+<!doctype html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Zarządzanie ploterem</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+</head>
+<body>
+
+    <div id="loading">
+        <span id="loading_text">Ładowanie Python...</span>
+    </div>
+
+    <div id="topper" hidden>
+        <div style="font-weight: bold">Zarządzanie ploterem - ESP32</div>
+        
+        <div id="selector" hidden>
+            <div class="toggle" data-pos="0">
+                <button class="seg active" id="bImg">Załącz obraz</button>
+                <button class="seg" id="bDraw">Rysuj</button>
+            </div>
+        </div>
+
+        <div class="connection">
+            <div id="ble_status">Niepołączono</div>
+            <div id="circle"></div>
+            <button id="bConn">Połącz się z ploterem</button>
+        </div>
+    </div>
+
+    
+
+    <div id="upload" hidden>
+        <div class="file-upload-wrapper">
+            <input
+                type="file"
+                id="file"
+                class="file-upload-input"
+                accept="image/*"
+                multiple
+            />
+            <label for="file" class="file-upload-label" id="drop_zone_label">
+                <img id="file_preview" class="upload-preview" alt="" hidden />
+                <span class="upload-title" id="file_label_title">
+                    Wybierz zdjęcie do druku
+                </span>
+                <span class="upload-hint" id="file_label_hint">
+                    lub przeciągnij i upuść tutaj
+                </span>
+            </label>
+        </div>
+
+        <button id="bAccept" hidden>Dodaj obraz</button>
+
+        <div class="note" id="ble_note" hidden>
+            Ta przeglądarka nie ma Web Bluetooth (użyj Chrome lub Edge).
+        </div>
+    </div>
+
+    <div id="editor" hidden>
+
+        <!-- LEFT: WORKSPACE -->
+        <div class="preview">
+
+            <div class="workspace-header">
+                <div class="section-title">Obszar roboczy</div>
+                <label class="original-toggle">
+                    <input type="checkbox" id="showOrig" />
+                    Pokaż oryginał pod ścieżkami
+                </label>
+            </div>
+
+            <canvas id="cv" data-tool="move"></canvas>
+
+            <div id="log"></div>
+
+            
+
+        </div>
+
+        <!-- RIGHT: SETTINGS -->
+        <aside class="settings-panel">
+            <div class="panel-section">
+
+                <div class="section-title">Narzędzia</div>
+
+                <div class="toolbar tool-buttons">
+                    
+                    <button id="tDraw">Rysuj</button>
+                    <button id="tErase">Gumka</button>
+                    
+                    <button id="tDel">Usuń linię</button>
+                    <button id="tMove" >Przesuń</button>
+
+                    <button id="bRedo">Ponów</button>
+                    <button id="bUndo">Cofnij</button>
+                </div>
+
+                <div id="eraserBox" hidden>
+                    <label>
+                        Rozmiar gumki [mm]: <span id="erV">3</span>
+                    </label>
+                    <input type="range" id="er" min="1" max="20" step="0.5" value="3" />
+                </div>
+
+            </div>
+
+            <!-- LAYERS -->
+            <div class="panel-section">
+                <div class="section-title">Warstwy</div>
+                <div id="layers"></div>
+            </div>
+
+            <!-- LAYER PROPERTIES -->
+            <div id="layerBox" hidden class="settings-card">
+
+                <div class="section-title">Pozycja i rozmiar</div>
+
+                <div class="row layer-inputs">
+
+                    <div>
+                        <label>Szerokość obrazu [mm]</label>
+                        <input type="number" id="lw" min="1" step="0.5" />
+                    </div>
+
+                    <div>
+                        <label>Wysokość obrazu [mm]</label>
+                        <input type="number" id="lh" min="1" step="0.5" />
+                    </div>
+
+                    <div>
+                        <label>Pozycja X [mm]</label>
+                        <input type="number" id="lx" step="0.5" />
+                    </div>
+
+                    <div>
+                        <label>Pozycja Y [mm]</label>
+                        <input type="number" id="ly" step="0.5" />
+                    </div>
+
+                </div>
+
+                <div class="toolbar layer-toolbar">
+                    <button id="bFit">Dopasuj do pola</button>
+                    <button id="bCenter">Wyśrodkuj</button>
+                </div>
+
+            </div>
+
+            <!-- IMAGE PROCESSING -->
+            <div id="imgSettings" hidden class="settings-card">
+
+                <div class="section-title">Przetwarzanie obrazu</div>
+
+                <div class="control-group">
+                    <label for="mode">Tryb</label>
+                    <select id="mode">
+                        <option value="photo" selected>Zdjęcie - warstwice</option>
+                        <option value="lines">Rysunek - ciemne linie</option>
+                        <option value="contours">Obiekty - segmentacja</option>
+                        <option value="canny" >Zdjęcie - krawędzie Canny</option>
+                    </select>
+                </div>
+
+                <div class="control-group" data-processing-modes="photo">
+                    <div>
+                        <label>Poziomy: <span id="lvV">2</span></label>
+                        <input type="range" id="levels" min="2" max="8" value="2" />
+                    </div>
+                    <div>
+                        <label>Wygładzanie: <span id="smV">0.45</span></label>
+                        <input type="range" id="smooth" min="0.05" max="0.6" step="0.05" value="0.45" />
+                    </div>
+                    <div>
+                        <label>Kreskowanie [px, 0 = wył.]: <span id="hgV">0</span></label>
+                        <input type="range" id="hgap" min="0" max="10" value="0" />
+                    </div>
+                    <div>
+                        <label>Zakres kreskowania [% najciemniejszych]: <span id="hdV">8</span></label>
+                        <input type="range" id="hdark" min="2" max="30" value="8" />
+                    </div>
+                </div>
+
+                <div class="control-group" data-processing-modes="lines">
+                    <div>
+                        <label>Próg rysunku: <span id="thV">4</span></label>
+                        <input type="range" id="thr" min="1" max="10" value="4" />
+                    </div>
+                </div>
+
+                <div class="control-group" data-processing-modes="canny">
+                    <div>
+                        <label>Rozmycie Gaussa: <span id="blurV">3</span></label>
+                        <input type="range" id="blur" min="0.5" max="5" step="0.5" value="3" />
+                    </div>
+                    <div>
+                        <label>Próg krawędzi: <span id="thresholdV">80</span></label>
+                        <input type="range" id="threshold" min="10" max="200" step="5" value="80" />
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <div>
+                        <label>Min. długość [px]: <span id="mlV">20</span></label>
+                        <input type="range" id="minlen" min="5" max="100" step="5" value="20" />
+                    </div>
+                    <div>
+                        <label>Uproszczenie [px]: <span id="epsilonV">1.5</span></label>
+                        <input type="range" id="epsilon" min="0.5" max="5" step="0.5" value="1.5" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="control-group">
+                    <label>
+                        <input type="checkbox" id="removeBackground" />
+                        Usuń tło
+                    </label>
+                    <div class="note">Ustaw ramkę wokół obiektu.</div>
+                </div>
+
+                <div id="bgBounds" class="control-group" hidden>
+                    <div>
+                        <label>Lewo [%]: <span id="b0V">8</span></label>
+                        <input type="range" id="bx0" min="0" max="90" value="8" />
+                    </div>
+                    <div>
+                        <label>Góra [%]: <span id="b1V">4</span></label>
+                        <input type="range" id="by0" min="0" max="90" value="4" />
+                    </div>
+                    <div>
+                        <label>Prawo [%]: <span id="b2V">100</span></label>
+                        <input type="range" id="bx1" min="10" max="100" value="100" />
+                    </div>
+                    <div>
+                        <label>Dół [%]: <span id="b3V">98</span></label>
+                        <input type="range" id="by1" min="10" max="100" value="98" />
+                    </div>
+                </div>
+
+        </aside>
+
+        <!-- G-CODE ACTIONS -->
+        <div class="bottom-actions">
+            <button id="bSend" disabled>Wyślij G-code</button>
+            <button id="bSave" disabled>Zapisz .gcode</button>
+        </div>
+
+    </div>
+
+    <script src="script.js"></script>
+
+</body>
+</html>
